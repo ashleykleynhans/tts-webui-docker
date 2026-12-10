@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.2] - 2026-12-10
+
+### Fixed
+- The first-boot uv platform install no longer races the Python download against the ffmpeg `.tar.xz` unpack. The bootstrap installs the Python in a first pass, then the tools in a second, so ffmpeg has the platform Python it needs (`unpacking a .tar.xz needs the platform's Python`).
+- `RELEASE` bumped to `v3.0.2`
+
 ## [v3.0.1] - 2026-12-10
 
 ### Added
