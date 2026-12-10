@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.1] - 2026-12-10
+
+### Added
+- `build/bootstrap_uv_platform.go`, built as `bootstrap-uv-platform` and run by `scripts/pre_start.sh` on the first boot: it installs the uv platform with the detected GPU (`NVIDIA GPU` on a GPU pod) and a self-contained model cache under `/workspace/TTS-WebUI/data/model-cache`
+
+### Changed
+- Engine installs no longer stop with "choose the GPU for the uv platform before it is installed"; the platform is ready before the launcher starts, so the engine page and **Tools > Installed** both install without a GPU prompt
+- `RELEASE` bumped to `v3.0.1`
+
 ## [v3.0.0] - 2026-12-10
 
 ### Added

@@ -42,7 +42,7 @@ sherpa-onnx engines, and audio.cpp studios.
 * [TTS-WebUI](
   https://github.com/rsxdalv/TTS-WebUI) v3.0.0 (`core-v3.0.0`)
 * Go launcher (built from source in the image)
-* uv 0.13.6
+* uv 0.13.6, and the uv platform is installed on first boot (uv, Python 3.10.11 and the tools, for the detected GPU)
 * Torch 2.11.0 (base image; each engine installs the torch it needs)
 * [Jupyter Lab](https://github.com/jupyterlab/jupyterlab)
 * [code-server](https://github.com/coder/code-server)
@@ -122,6 +122,15 @@ from the UI, the launcher downloads a pinned uv and Python 3.10.11 and creates a
 venv for that engine under `/workspace/TTS-WebUI/.venvs`, with its own torch
 build for your GPU. The first install of each engine therefore takes a few
 minutes and disk space; nothing is synced back into the image.
+
+The first boot installs the shared uv platform for you. It detects the GPU
+(`NVIDIA GPU` on a GPU pod, `CPU` otherwise), installs uv, Python and the tools
+under `/workspace/TTS-WebUI/platforms/uv`, and points `HF_HOME` and `TORCH_HOME`
+at `/workspace/TTS-WebUI/data/model-cache` so model downloads stay on the
+volume. That is the one-time setup the Install button on an engine page cannot
+do, so installs work from both the engine page and **Tools > Installed** without
+a GPU prompt. The first boot takes a little longer while this runs, and if you
+remove the platform from **Tools > Platforms** it stays removed on later boots.
 
 ### Environment Variables
 
