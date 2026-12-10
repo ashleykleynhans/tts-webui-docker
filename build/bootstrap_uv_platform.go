@@ -59,6 +59,24 @@ func main() {
 	}
 
 	emit := func(line string) { log.Printf("uv platform: %s", line) }
+
+	// Install() fetches Python and the tools (git, ffmpeg) at the same time, but
+	// unpacking an ffmpeg .tar.xz runs the platform's Python. On a fast
+	// connection the archive arrives before the Python does and the install
+	// fails with "unpacking a .tar.xz needs the platform's Python". Install the
+	// Python on its own first (no tools), then the tools with the Python there.
+	pythonOnly := uv.New(uv.Options{Root: root, Tools: []uv.Tool{}}).
+		WithGPU(detected.Label).WithModelCache(modelCache)
+	pythonEmit := func(line string) {
+		if line == "The uv platform is installed" {
+			line = "Python is installed; the tools come next"
+		}
+		emit(line)
+	}
+	if err := pythonOnly.Install(context.Background(), pythonEmit); err != nil {
+		log.Fatalf("uv platform: %v", err)
+	}
+
 	install := platform.WithGPU(detected.Label).WithModelCache(modelCache)
 	if err := install.Install(context.Background(), emit); err != nil {
 		log.Fatalf("uv platform: %v", err)
