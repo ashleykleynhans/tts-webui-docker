@@ -11,11 +11,14 @@ RUN apk add --no-cache git ca-certificates \
     && rm -rf /src/.git
 
 # Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React
-# UI, extension manager) instead of server.py and Gradio.
+# UI, extension manager) instead of server.py and Gradio. The bootstrap command
+# installs the uv platform on first boot with the same installer code.
 FROM golang:1.27 AS launcher
 WORKDIR /src/core
 COPY --from=source /src/core /src/core
-RUN CGO_ENABLED=0 go build -trimpath -o /out/tts-webui ./cmd/tts-webui
+COPY build/bootstrap_uv_platform.go /src/core/cmd/bootstrap-uv-platform/main.go
+RUN CGO_ENABLED=0 go build -trimpath -o /out/tts-webui ./cmd/tts-webui \
+    && CGO_ENABLED=0 go build -trimpath -o /out/bootstrap-uv-platform ./cmd/bootstrap-uv-platform
 
 # Build the React UI static export. Node here is a build dependency only; the
 # TTS UI is served from frontend/out by the Go launcher. The runtime image gets
@@ -70,6 +73,7 @@ RUN python3 -m pip install --no-cache-dir uv==0.13.6
 COPY --from=source /src /TTS-WebUI
 COPY --from=frontend /src/frontend/out /TTS-WebUI/frontend/out
 COPY --from=launcher /out/tts-webui /usr/local/bin/tts-webui
+COPY --from=launcher /out/bootstrap-uv-platform /usr/local/bin/bootstrap-uv-platform
 
 # Copy configuration files
 COPY config.json /TTS-WebUI/config.json

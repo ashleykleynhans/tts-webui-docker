@@ -131,6 +131,52 @@ else
     echo "SYNC: Existing version is newer than the template version, not syncing!"
 fi
 
+# Install the uv platform before the app starts. Engine installs run on it, and
+# the engine page cannot ask which GPU it is for, so a volume without it answers
+# the first install with "choose the GPU for the uv platform" and installs
+# nothing. The bootstrap detects the GPU and records the model cache under the
+# install, which is on /workspace. It does nothing once platform.json exists.
+bootstrap_uv_platform() {
+    local root="/workspace/${APP}"
+    local state="${root}/platforms/uv/platform.json"
+    local marker="${root}/.uv-bootstrapped"
+    local log="/workspace/logs/uv-platform.log"
+
+    if [[ ! -d "${root}" ]]; then
+        echo "UV: ${root} does not exist, skipping the uv platform install"
+        return
+    fi
+
+    if [[ -f "${state}" ]]; then
+        echo "UV: the uv platform is already installed"
+        touch "${marker}"
+        return
+    fi
+
+    # The platform was installed by an earlier boot and removed on purpose, so
+    # leave it removed instead of adding it back on every start.
+    if [[ -f "${marker}" ]]; then
+        echo "UV: the uv platform was removed after a previous boot, not installing it again"
+        return
+    fi
+
+    mkdir -p /workspace/logs
+    echo "UV: Installing the uv platform (uv, Python, git and ffmpeg), this runs once per volume..."
+
+    bootstrap-uv-platform --root "${root}" 2>&1 | tee -a "${log}"
+    status=${PIPESTATUS[0]}
+
+    if [[ "${status}" -eq 0 ]]; then
+        touch "${marker}"
+        echo "UV: The uv platform is installed, engine installs no longer need a GPU choice"
+    else
+        echo "UV: The uv platform install failed; see ${log}"
+        echo "UV: You can retry from Tools > Installed, which asks for the GPU"
+    fi
+}
+
+bootstrap_uv_platform
+
 # Start application manager
 cd /app-manager
 npm start > /workspace/logs/app-manager.log 2>&1 &
