@@ -1,11 +1,39 @@
 ARG BASE_IMAGE
+
+# Clone the TTS WebUI sources at the pinned release tag. The tag is a build
+# argument so the image version (RELEASE) and the upstream version can move
+# independently.
+FROM alpine:3.21 AS source
+ARG TTS_WEBUI_VERSION
+RUN apk add --no-cache git ca-certificates \
+    && git clone --depth 1 --branch "${TTS_WEBUI_VERSION}" \
+        https://github.com/rsxdalv/TTS-WebUI.git /src \
+    && rm -rf /src/.git
+
+# Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React
+# UI, extension manager) instead of server.py and Gradio.
+FROM golang:1.27 AS launcher
+WORKDIR /src/core
+COPY --from=source /src/core /src/core
+RUN CGO_ENABLED=0 go build -trimpath -o /out/tts-webui ./cmd/tts-webui
+
+# Build the React UI static export. Node here is a build dependency only; the
+# TTS UI is served from frontend/out by the Go launcher. The runtime image gets
+# Node 22 for the Application Manager.
+FROM node:22 AS frontend
+WORKDIR /src/frontend
+COPY --from=source /src/frontend /src/frontend
+RUN npm install && npm run build:static
+
 FROM ${BASE_IMAGE}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=on \
-    SHELL=/bin/bash
+    SHELL=/bin/bash \
+    HF_HOME=/workspace \
+    TORCH_HOME=/workspace
 
 RUN apt-get update && apt-get install -y \
     libavformat-dev \
@@ -17,19 +45,31 @@ RUN apt-get update && apt-get install -y \
     libswresample-dev \
     ffmpeg \
     pkg-config \
+    git \
+    build-essential \
+    python3-dev \
+    python3-venv \
+    python-is-python3 \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Install TTS WebUI
-ARG INDEX_URL
-ARG TORCH_VERSION
-ARG XFORMERS_VERSION
-ARG RELEASE
-ENV INDEX_URL=${INDEX_URL}
-ENV TORCH_VERSION=${TORCH_VERSION}
-ENV XFORMERS_VERSION=${XFORMERS_VERSION}
-ENV RELEASE=${RELEASE}
-COPY --chmod=755 build/install.sh /install.sh
-RUN /install.sh && rm /install.sh
+# Node 22 runs the Application Manager. The base image ships Node 12, which the
+# current app-manager no longer supports, so copy Node from the build stage.
+COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
+COPY --from=frontend /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && node --version
+
+# uv at the version the launcher's uv platform pins
+# (core/internal/platform/uv/pin.go). Engines get their own Python 3.10.11 venv
+# from uv on first install; the system Python runs no app code.
+RUN python3 -m pip install --no-cache-dir uv==0.13.6
+
+# Install TTS WebUI core v3.0.0
+COPY --from=source /src /TTS-WebUI
+COPY --from=frontend /src/frontend/out /TTS-WebUI/frontend/out
+COPY --from=launcher /out/tts-webui /usr/local/bin/tts-webui
 
 # Copy configuration files
 COPY config.json /TTS-WebUI/config.json
@@ -49,6 +89,7 @@ RUN rm -f /etc/ssh/ssh_host_*
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 
 # Set template version
+ARG RELEASE
 ENV TEMPLATE_VERSION=${RELEASE}
 
 # Copy the scripts

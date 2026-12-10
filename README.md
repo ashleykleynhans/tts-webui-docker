@@ -31,15 +31,19 @@ Web UI for:
 - SeamlessM4T
 - Bark
 
+The core v3 UI also includes Chains (node graph), the DAW, Synth, SFX pages,
+sherpa-onnx engines, and audio.cpp studios.
+
 ## Installs
 
 * Ubuntu 22.04 LTS
 * CUDA 12.8
-* Python 3.11.12
+* Python 3.11.12 (system Python; engines get their own uv venvs)
 * [TTS-WebUI](
-  https://github.com/rsxdalv/TTS-WebUI) v1.5.1
-* Torch 2.11.0
-* xformers 0.0.35
+  https://github.com/rsxdalv/TTS-WebUI) v3.0.0 (`core-v3.0.0`)
+* Go launcher (built from source in the image)
+* uv 0.13.6
+* Torch 2.11.0 (base image; each engine installs the torch it needs)
 * [Jupyter Lab](https://github.com/jupyterlab/jupyterlab)
 * [code-server](https://github.com/coder/code-server)
 * [runpodctl](https://github.com/runpod/runpodctl)
@@ -57,9 +61,9 @@ to launch it on Runpod.
 ## Building the Docker image
 
 > [!NOTE]
-> You will need to edit the `docker-bake.hcl` file and update `USERNAME`,
-> and `RELEASE`.  You can obviously edit the other values too, but these
-> are the most important ones.
+> You will need to edit the `docker-bake.hcl` file and update `REGISTRY_USER`,
+> `RELEASE` and `TTS_WEBUI_VERSION`.  You can obviously edit the other values
+> too, but these are the most important ones.
 
 ```bash
 # Clone the repo
@@ -86,13 +90,11 @@ docker buildx bake -f docker-bake.hcl --push
 docker run -d \
   --gpus all \
   -v /workspace \
-  -p 3000:3001 \
-  -p 3005:3006 \
+  -p 3000:3000 \
   -p 7777:7777 \
   -p 8000:8000 \
   -p 8888:8888 \
   -p 2999:2999 \
-  -e VENV_PATH="/workspace/venvs/tts-webui" \
   ashleykza/tts-webui:latest
 ```
 
@@ -102,21 +104,39 @@ You can obviously substitute the image name and tag with your own.
 
 | Connect Port | Internal Port | Description            |
 |--------------|---------------|------------------------|
-| 3000         | 3001          | TTS WebUI              |
-| 3005         | 3006          | React TTS WebUI (beta) |
+| 3000         | 3000          | TTS WebUI (nginx)      |
 | 7777         | 7777          | Code Server            |
 | 8000         | 8000          | Application Manager    |
 | 8888         | 8888          | Jupyter Lab            |
 | 2999         | 2999          | Runpod File Uploader   |
 
+nginx proxies port 3000 to the Go launcher on 127.0.0.1:7770. The launcher
+serves the React UI and the engine pages from that single port. The launcher's
+control port (7999) and the OpenAI-compatible API (7778, when enabled) stay on
+the container.
+
+### Engine environments
+
+Since core v3 there is no shared Python environment. When you install an engine
+from the UI, the launcher downloads a pinned uv and Python 3.10.11 and creates a
+venv for that engine under `/workspace/TTS-WebUI/.venvs`, with its own torch
+build for your GPU. The first install of each engine therefore takes a few
+minutes and disk space; nothing is synced back into the image.
+
 ### Environment Variables
 
 | Variable             | Description                                      | Default                    |
 |----------------------|--------------------------------------------------|----------------------------|
-| VENV_PATH            | Set the path for the Python venv for the app     | /workspace/venvs/tts-webui |
 | JUPYTER_LAB_PASSWORD | Set a password for Jupyter lab                   | not set - no password      |
 | DISABLE_AUTOLAUNCH   | Disable TTS WebUI from launching automatically   | (not set)                  |
 | DISABLE_SYNC         | Disable syncing if using a RunPod network volume | (not set)                  |
+
+`TTS_GO_PROXY_LISTEN=loopback` and `TTS_GO_PRIVILEGED_REMOTE=1` are set by the
+start script. The privileged routes (extension install and server settings) are
+served on the public port because `config.json` sets
+`proxy.block_privileged_on_main` to `false`. That is what makes engine installs
+work through the Runpod URL; there is no authentication in front of it, so treat
+the pod URL as admin access.
 
 ## Logs
 

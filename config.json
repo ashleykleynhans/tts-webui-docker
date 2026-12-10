@@ -18,8 +18,8 @@
     "auth": null,
     "auth_message": null,
     "show_error": false,
-    "server_name": "0.0.0.0",
-    "server_port": 7767,
+    "server_name": "127.0.0.1",
+    "server_port": 7770,
     "height": 500,
     "width": "100%",
     "ssl_keyfile": null,
@@ -29,6 +29,18 @@
     "quiet": true,
     "show_api": true,
     "_frontend": true
+  },
+  "proxy": {
+    "control_port": 7999,
+    "control_loopback_only": true,
+    "block_privileged_on_main": false,
+    "block_add_ons_on_control": true
+  },
+  "extension_openai_tts_api": {
+    "host": "0.0.0.0",
+    "port": 7778,
+    "api_key": "",
+    "auto_start": false
   },
   "load_models_on_startup": false
 }

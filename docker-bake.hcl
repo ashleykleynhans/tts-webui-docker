@@ -11,15 +11,18 @@ variable "APP" {
 }
 
 variable "RELEASE" {
-    default = "v1.5.2"
+    default = "v3.0.0"
 }
 
 variable "RELEASE_SUFFIX" {
     default = ""
 }
 
-variable "CU_VERSION" {
-    default = "128"
+# Upstream TTS-WebUI release tag (git tag to clone). Since core-v3.0.0 the
+# release tags are prefixed with "core-" and no longer match this project's
+# semver RELEASE.
+variable "TTS_WEBUI_VERSION" {
+    default = "core-v3.0.0"
 }
 
 variable "BASE_IMAGE_REPOSITORY" {
@@ -47,10 +50,8 @@ target "default" {
     tags = ["${REGISTRY}/${REGISTRY_USER}/${APP}:${RELEASE}${RELEASE_SUFFIX}"]
     args = {
         RELEASE = "${RELEASE}"
+        TTS_WEBUI_VERSION = "${TTS_WEBUI_VERSION}"
         BASE_IMAGE = "${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_VERSION}-python${PYTHON_VERSION}-cuda${CUDA_VERSION}-torch${TORCH_VERSION}"
-        INDEX_URL = "https://download.pytorch.org/whl/cu${CU_VERSION}"
-        TORCH_VERSION = "${TORCH_VERSION}+cu${CU_VERSION}"
-        XFORMERS_VERSION = "0.0.35"
-        APP_MANAGER_VERSION = "2.0.2"
+        APP_MANAGER_VERSION = "2.0.3"
     }
 }
