@@ -2,10 +2,15 @@
 mkdir -p /workspace/logs
 export PYTHONUNBUFFERED=1
 export HF_HOME="/workspace"
-# Set port for the React UI
-export REACT_UI_PORT=3006
-VENV_PATH=$(cat /workspace/TTS-WebUI/venv_path)
-source ${VENV_PATH}/bin/activate
+export TORCH_HOME="/workspace"
+export TTS_GO_PROXY_LISTEN="loopback"
+export TTS_GO_PRIVILEGED_REMOTE=1
+export PATH="/usr/local/bin:${PATH}"
 cd /workspace/TTS-WebUI
-nohup python3 server.py --docker > /workspace/logs/tts.log 2>&1 &
-deactivate
+nohup tts-webui launch \
+    --root /workspace/TTS-WebUI \
+    --docker \
+    --start \
+    --system-python \
+    --no-browser \
+    > /workspace/logs/tts.log 2>&1 &

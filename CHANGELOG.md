@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.0] - 2026-12-10
+
+### Added
+- Support for TTS-WebUI core v3.0.0 (`core-v3.0.0`), the Go launcher rewrite (router, React UI, extension manager)
+- `TTS_WEBUI_VERSION` in `docker-bake.hcl` to pin the upstream git tag independently from the image `RELEASE`
+- Multi-stage `Dockerfile`: an `alpine` clone stage, a `golang:1.27` stage that builds `core/cmd/tts-webui`, and a `node:22` stage that builds the React static export
+- uv 0.13.6 in the image; engines create their own Python 3.10.11 venvs under `/workspace/TTS-WebUI/.venvs`
+- `proxy` and `extension_openai_tts_api` sections in `config.json`
+
+### Changed
+- `scripts/start_tts_webui.sh` and `app-manager/start_tts.sh` now run `tts-webui launch --root /workspace/TTS-WebUI --docker --start --system-python --no-browser`
+- `nginx/nginx.conf` proxies port 3000 to the launcher on `127.0.0.1:7770` only, with buffering off for SSE and `Host`/`Origin` rewritten for the Go guards
+- `scripts/pre_start.sh` no longer syncs or fixes an image venv; only the app tree is synced to `/workspace`
+- `app-manager/stop_tts.sh` now stops ports 7770, 7778 and 7999
+- `RELEASE` bumped to `v3.0.0` to track the upstream major version
+- README documents the one-port layout, engine venvs and the privileged-route setting
+
+### Removed
+- `build/install.sh`; the pip venv, `requirements.txt`, extension pip installs and `react-ui` npm build are replaced by the multi-stage build and the launcher
+- The React beta listener on port 3005 and the `VENV_PATH` environment variable from the docs
+
 ## [v1.5.2] - 2026-09-04
 
 ### Added
