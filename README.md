@@ -123,6 +123,14 @@ venv for that engine under `/workspace/TTS-WebUI/.venvs`, with its own torch
 build for your GPU. The first install of each engine therefore takes a few
 minutes and disk space; nothing is synced back into the image.
 
+The first engine install also installs the shared uv platform (uv, Python and
+torch) and that needs to know which GPU it is for. Install that first engine from
+**Tools > Installed**, where the page asks for the GPU (pick **NVIDIA GPU** on a
+GPU pod) and installs the platform and the engine together. The Install button on
+an engine's own page cannot ask that question, so on a fresh volume it stops with
+"choose the GPU for the uv platform before it is installed". Once the platform
+exists (one time per volume), installs work from either page.
+
 ### Environment Variables
 
 | Variable             | Description                                      | Default                    |
