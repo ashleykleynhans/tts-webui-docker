@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.3] - 2026-12-10
+
+### Fixed
+- Gradio engine pages no longer call `http://localhost:7770` from the browser. nginx presents the Go front as loopback for its Host guard, which made Gradio build its API and websocket URLs from that host. The proxy now rewrites the origin out of HTML and JSON responses so they stay relative to the pod URL the page was loaded from.
+- `RELEASE` bumped to `v3.0.3`
+
 ## [v3.0.2] - 2026-12-10
 
 ### Fixed
