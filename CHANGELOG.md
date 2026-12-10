@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.0.4] - 2026-12-10
+
+### Fixed
+- Gradio's prediction results now have their file URLs rewritten too. Generated audio comes back in the `/gradio_api/queue/data` SSE stream as `http://localhost:7770/.../gradio_api/file=...`, and that stream is `text/event-stream`, which the previous filter did not cover. `sub_filter_types` now includes `text/event-stream` and `text/plain`.
+- `RELEASE` bumped to `v3.0.4`
+
 ## [v3.0.3] - 2026-12-10
 
 ### Fixed

@@ -11,7 +11,7 @@ variable "APP" {
 }
 
 variable "RELEASE" {
-    default = "v3.0.3"
+    default = "v3.0.4"
 }
 
 variable "RELEASE_SUFFIX" {
