@@ -111,9 +111,11 @@ You can obviously substitute the image name and tag with your own.
 | 2999         | 2999          | Runpod File Uploader   |
 
 nginx proxies port 3000 to the Go launcher on 127.0.0.1:7770. The launcher
-serves the React UI and the engine pages from that single port. The launcher's
-control port (7999) and the OpenAI-compatible API (7778, when enabled) stay on
-the container.
+serves the React UI and the engine pages from that single port. nginx also
+proxies the launcher API (`/api/ext`, `/api/steps`, `/api/app`, `/api/launcher`
+and `/api/health`) from port 3000 to the control port (7999), which stays on
+loopback inside the container, so extension installs work through the pod URL.
+The OpenAI-compatible API (7778, when enabled) also stays on the container.
 
 ### Engine environments
 
@@ -143,9 +145,10 @@ remove the platform from **Tools > Platforms** it stays removed on later boots.
 `TTS_GO_PROXY_LISTEN=loopback` and `TTS_GO_PRIVILEGED_REMOTE=1` are set by the
 start script. The privileged routes (extension install and server settings) are
 served on the public port because `config.json` sets
-`proxy.block_privileged_on_main` to `false`. That is what makes engine installs
-work through the Runpod URL; there is no authentication in front of it, so treat
-the pod URL as admin access.
+`proxy.block_privileged_on_main` to `false`, and nginx proxies the launcher API
+to the control port with the token from `TTS_LAUNCHER_TOKEN`. That is what makes
+engine installs work through the Runpod URL; there is no authentication in front
+of it, so treat the pod URL as admin access.
 
 ## Logs
 

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.1] - 2027-01-01
+
+### Fixed
+- Extension installs work again from the public port. TTS-WebUI core v3.1.0 moved the Extensions page and engine page installs to the launcher's `/api/ext/*` API, which listens on the loopback control port (7999) only, so the normal port returned `HTTP 404` and Tools > Installed was read-only. nginx now proxies `/api/ext/`, `/api/steps/`, `/api/app/`, `/api/launcher/` and `/api/health` to port 7999 with the launcher token. The token is pinned with `TTS_LAUNCHER_TOKEN` via `build/patches/launcher-token.patch`, which is applied to the upstream source at build time.
+- `RELEASE` bumped to `v3.1.1`
+
 ## [v3.1.0] - 2026-12-31
 
 ### Added

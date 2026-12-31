@@ -5,9 +5,13 @@ ARG BASE_IMAGE
 # independently.
 FROM alpine:3.21 AS source
 ARG TTS_WEBUI_VERSION
+# launcher-token.patch lets the Docker image pin the launcher API token so nginx
+# can proxy the launcher API (/api/ext, /api/steps, ...) from the public port.
+COPY build/patches/ /tmp/patches/
 RUN apk add --no-cache git ca-certificates \
     && git clone --depth 1 --branch "${TTS_WEBUI_VERSION}" \
         https://github.com/rsxdalv/TTS-WebUI.git /src \
+    && git -C /src apply /tmp/patches/launcher-token.patch \
     && rm -rf /src/.git
 
 # Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React
@@ -69,7 +73,7 @@ RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # from uv on first install; the system Python runs no app code.
 RUN python3 -m pip install --no-cache-dir uv==0.13.6
 
-# Install TTS WebUI core v3.0.0
+# Install TTS WebUI core v3.1.0
 COPY --from=source /src /TTS-WebUI
 COPY --from=frontend /src/frontend/out /TTS-WebUI/frontend/out
 COPY --from=launcher /out/tts-webui /usr/local/bin/tts-webui

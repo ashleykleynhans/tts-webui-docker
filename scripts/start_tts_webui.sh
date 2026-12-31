@@ -13,6 +13,9 @@ export TTS_GO_PROXY_LISTEN="loopback"
 # on the normal port (config.json proxy.block_privileged_on_main=false), and
 # this lifts the peer check so extension installs work from a Runpod URL.
 export TTS_GO_PRIVILEGED_REMOTE=1
+# nginx proxies the launcher API (/api/ext, /api/steps, ...) from the public
+# port to the control port and sends this token; it must match nginx.conf.
+export TTS_LAUNCHER_TOKEN="tts-webui-docker"
 export PATH="/usr/local/bin:${PATH}"
 cd /workspace/TTS-WebUI
 nohup tts-webui launch \

@@ -1,0 +1,35 @@
+diff --git a/core/internal/server/server.go b/core/internal/server/server.go
+index 178a14f..763a06c 100644
+--- a/core/internal/server/server.go
++++ b/core/internal/server/server.go
+@@ -44,11 +44,17 @@ type Server struct {
+ }
+ 
+ // New creates a Server that will listen on port (0 = OS-assigned).
+-// A fresh 32-byte random token is generated for every call.
++// A fresh 32-byte random token is generated for every call, unless
++// TTS_LAUNCHER_TOKEN pins it (the Docker image proxies this API from the
++// public port and has to know the token).
+ func New(port int) (*Server, error) {
+-	raw := make([]byte, 32)
+-	if _, err := rand.Read(raw); err != nil {
+-		return nil, fmt.Errorf("generating token: %w", err)
++	token := os.Getenv("TTS_LAUNCHER_TOKEN")
++	if token == "" {
++		raw := make([]byte, 32)
++		if _, err := rand.Read(raw); err != nil {
++			return nil, fmt.Errorf("generating token: %w", err)
++		}
++		token = hex.EncodeToString(raw)
+ 	}
+ 	// The boot id is separate randomness: it is public (health), the token is not.
+ 	bootRaw := make([]byte, 8)
+@@ -58,7 +64,7 @@ func New(port int) (*Server, error) {
+ 	bootID := hex.EncodeToString(bootRaw)
+ 	s := &Server{
+ 		port:  port,
+-		token: hex.EncodeToString(raw),
++		token: token,
+ 		boot:  bootID,
+ 		mux:   http.NewServeMux(),
+ 	}

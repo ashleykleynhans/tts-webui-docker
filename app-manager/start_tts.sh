@@ -5,6 +5,8 @@ export HF_HOME="/workspace"
 export TORCH_HOME="/workspace"
 export TTS_GO_PROXY_LISTEN="loopback"
 export TTS_GO_PRIVILEGED_REMOTE=1
+# Must match the token nginx sends when it proxies the launcher API.
+export TTS_LAUNCHER_TOKEN="tts-webui-docker"
 export PATH="/usr/local/bin:${PATH}"
 cd /workspace/TTS-WebUI
 nohup tts-webui launch \
