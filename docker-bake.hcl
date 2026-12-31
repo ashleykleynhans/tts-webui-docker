@@ -11,7 +11,7 @@ variable "APP" {
 }
 
 variable "RELEASE" {
-    default = "v3.0.4"
+    default = "v3.1.0"
 }
 
 variable "RELEASE_SUFFIX" {
@@ -22,7 +22,7 @@ variable "RELEASE_SUFFIX" {
 # release tags are prefixed with "core-" and no longer match this project's
 # semver RELEASE.
 variable "TTS_WEBUI_VERSION" {
-    default = "core-v3.0.0"
+    default = "core-v3.1.0"
 }
 
 variable "BASE_IMAGE_REPOSITORY" {
@@ -30,7 +30,7 @@ variable "BASE_IMAGE_REPOSITORY" {
 }
 
 variable "BASE_IMAGE_VERSION" {
-    default = "2.4.19"
+    default = "2.7.2"
 }
 
 variable "CUDA_VERSION" {

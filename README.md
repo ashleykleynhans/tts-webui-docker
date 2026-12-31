@@ -40,7 +40,7 @@ sherpa-onnx engines, and audio.cpp studios.
 * CUDA 12.8
 * Python 3.11.12 (system Python; engines get their own uv venvs)
 * [TTS-WebUI](
-  https://github.com/rsxdalv/TTS-WebUI) v3.0.0 (`core-v3.0.0`)
+  https://github.com/rsxdalv/TTS-WebUI) v3.1.0 (`core-v3.1.0`)
 * Go launcher (built from source in the image)
 * uv 0.13.6, and the uv platform is installed on first boot (uv, Python 3.10.11 and the tools, for the detected GPU)
 * Torch 2.11.0 (base image; each engine installs the torch it needs)

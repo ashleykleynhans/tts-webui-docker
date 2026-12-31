@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.0] - 2026-12-31
+
+### Added
+- Support for TTS-WebUI core v3.1.0 (`core-v3.1.0`), including zero-gradio runtime and page parity, the unified Extensions catalog, audio.cpp v0.9.9, and the new engines and extensions from the upstream release (Kitten-ASR, Magenta RealTime 3, Kyutai TTS, YuE2, ACE Music v1 Flash, SoulX-Singer, Basic Pitch, SRT Tools, VibeVoice Realtime, UltraSinger, Orpheus TTS 3B, RVC Training)
+
+### Changed
+- `TTS_WEBUI_VERSION` in `docker-bake.hcl` bumped from `core-v3.0.0` to `core-v3.1.0`
+- Base image `ashleykza/runpod-base` bumped from `2.4.19` to `2.7.2`
+- README updated for TTS-WebUI v3.1.0 (`core-v3.1.0`)
+- `RELEASE` bumped to `v3.1.0`
+
 ## [v3.0.4] - 2026-12-10
 
 ### Fixed
