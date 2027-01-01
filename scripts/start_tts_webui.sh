@@ -13,6 +13,9 @@ export TTS_GO_PROXY_LISTEN="loopback"
 # on the normal port (config.json proxy.block_privileged_on_main=false), and
 # this lifts the peer check so extension installs work from a Runpod URL.
 export TTS_GO_PRIVILEGED_REMOTE=1
+# Engine venvs live on the network volume; importing torch can take minutes, so
+# wait longer than the launcher's 120s default before marking a start failed.
+export TTS_ENGINE_READY_TIMEOUT="${TTS_ENGINE_READY_TIMEOUT:-10m}"
 # nginx proxies the launcher API (/api/ext, /api/steps, ...) from the public
 # port to the control port and sends this token; it must match nginx.conf.
 export TTS_LAUNCHER_TOKEN="tts-webui-docker"

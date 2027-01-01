@@ -1,0 +1,94 @@
+diff --git a/core/internal/launcher/engine_limits.go b/core/internal/launcher/engine_limits.go
+index 781e97f..96c444f 100644
+--- a/core/internal/launcher/engine_limits.go
++++ b/core/internal/launcher/engine_limits.go
+@@ -11,6 +11,9 @@ import (
+ // TTS_ENGINE_MAX_RUNNING caps the engines that run at once; unset it is 4, and
+ // 0 means no cap. A start over the cap stops the engine used longest ago that
+ // is not busy; a busy engine is never stopped.
++// TTS_ENGINE_READY_TIMEOUT overrides how long a starting engine is probed
++// before it is marked failed (extprocs defaults to 120s). It takes a Go
++// duration ("10m", "300s") or a number of seconds.
+ const defaultMaxRunningEngines = 4
+ 
+ func engineIdleTimeout(getenv func(string) string) time.Duration {
+@@ -21,6 +24,20 @@ func engineIdleTimeout(getenv func(string) string) time.Duration {
+ 	return time.Duration(n) * time.Minute
+ }
+ 
++func engineReadyTimeout(getenv func(string) string) time.Duration {
++	v := strings.TrimSpace(getenv("TTS_ENGINE_READY_TIMEOUT"))
++	if v == "" {
++		return 0
++	}
++	if d, err := time.ParseDuration(v); err == nil && d > 0 {
++		return d
++	}
++	if n, err := strconv.Atoi(v); err == nil && n > 0 {
++		return time.Duration(n) * time.Second
++	}
++	return 0
++}
++
+ func engineMaxRunning(getenv func(string) string) int {
+ 	v := strings.TrimSpace(getenv("TTS_ENGINE_MAX_RUNNING"))
+ 	if v == "" {
+diff --git a/core/internal/launcher/engine_limits_test.go b/core/internal/launcher/engine_limits_test.go
+index 04cf09b..7f576e4 100644
+--- a/core/internal/launcher/engine_limits_test.go
++++ b/core/internal/launcher/engine_limits_test.go
+@@ -26,3 +26,21 @@ func TestEngineLimitsDefaultsAreLenient(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestEngineReadyTimeout(t *testing.T) {
++	cases := map[string]time.Duration{
++		"":      0,
++		"junk":  0,
++		"0":     0,
++		"-5":    0,
++		"10m":   10 * time.Minute,
++		"300s":  5 * time.Minute,
++		"300":   5 * time.Minute,
++		" 600 ": 10 * time.Minute,
++	}
++	for v, want := range cases {
++		if got := engineReadyTimeout(env(map[string]string{"TTS_ENGINE_READY_TIMEOUT": v})); got != want {
++			t.Fatalf("ready %q: %v, want %v", v, got, want)
++		}
++	}
++}
+diff --git a/core/internal/launcher/serverpy.go b/core/internal/launcher/serverpy.go
+index 67dfcc1..a9b7eeb 100644
+--- a/core/internal/launcher/serverpy.go
++++ b/core/internal/launcher/serverpy.go
+@@ -215,8 +215,10 @@ func startServerPyOn(root paths.Root, host string, publicPort int, p platform.Pl
+ 		Token:      token,
+ 		Logf:       func(f string, a ...any) { slog.Info(fmt.Sprintf(f, a...)) },
+ 		// D31. Idle stop is off unless asked for; the cap is a soft default.
+-		IdleTimeout: engineIdleTimeout(os.Getenv),
+-		MaxRunning:  engineMaxRunning(os.Getenv),
++		// ReadyTimeout keeps extprocs' 120s default when TTS_ENGINE_READY_TIMEOUT is unset.
++		IdleTimeout:  engineIdleTimeout(os.Getenv),
++		MaxRunning:   engineMaxRunning(os.Getenv),
++		ReadyTimeout: engineReadyTimeout(os.Getenv),
+ 	})
+ 	rt.SetActivity(mgr.Activity)
+ 	// Whose GPU memory is whose: every running extension is a Python process.
+diff --git a/frontend/src/pages/engines/engine.tsx b/frontend/src/pages/engines/engine.tsx
+index 8a087f3..5a3fc65 100644
+--- a/frontend/src/pages/engines/engine.tsx
++++ b/frontend/src/pages/engines/engine.tsx
+@@ -86,6 +86,11 @@ const EnginePage = () => {
+   // the answer of the poll ends the wait for a start
+   React.useEffect(() => {
+     if (answer && answer.state !== "starting" && answer.state !== "stopped") setPending(false);
++    // A slow engine can come up after the start wait gave up: clear that error.
++    if (answer?.state === "ready") {
++      setError("");
++      setStartFailed(null);
++    }
+   }, [answer]);
+ 
+   const config = (op: "enable" | "disable" | "autostart" | "ui-stage", extra: object = {}) =>

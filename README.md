@@ -136,13 +136,20 @@ do, so installs work from both the engine page and **Tools > Installed** without
 a GPU prompt. The first boot takes a little longer while this runs, and if you
 remove the platform from **Tools > Platforms** it stays removed on later boots.
 
+Because the engine venvs live on `/workspace`, importing large packages such as
+torch from a network volume can take several minutes on the first start. The
+image gives a starting engine 10 minutes to listen (`TTS_ENGINE_READY_TIMEOUT`)
+before the launcher marks it failed; if the engine comes up later, the page
+clears the start error.
+
 ### Environment Variables
 
-| Variable             | Description                                      | Default                    |
-|----------------------|--------------------------------------------------|----------------------------|
-| JUPYTER_LAB_PASSWORD | Set a password for Jupyter lab                   | not set - no password      |
-| DISABLE_AUTOLAUNCH   | Disable TTS WebUI from launching automatically   | (not set)                  |
-| DISABLE_SYNC         | Disable syncing if using a RunPod network volume | (not set)                  |
+| Variable                  | Description                                                                   | Default               |
+|---------------------------|-------------------------------------------------------------------------------|-----------------------|
+| JUPYTER_LAB_PASSWORD      | Set a password for Jupyter lab                                                | not set - no password |
+| DISABLE_AUTOLAUNCH        | Disable TTS WebUI from launching automatically                                | (not set)             |
+| DISABLE_SYNC              | Disable syncing if using a RunPod network volume                              | (not set)             |
+| TTS_ENGINE_READY_TIMEOUT  | How long a starting engine may take to listen (Go duration or seconds)        | 10m                   |
 
 `TTS_GO_PROXY_LISTEN=loopback` and `TTS_GO_PRIVILEGED_REMOTE=1` are set by the
 start script. The privileged routes (extension install and server settings) are

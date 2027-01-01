@@ -9,11 +9,13 @@ ARG TTS_WEBUI_VERSION
 # can proxy the launcher API (/api/ext, /api/steps, ...) from the public port.
 # stream-keepalive.patch keeps install streams alive through proxies when a step
 # prints nothing for minutes.
+# engine-ready-timeout.patch makes the engine ready timeout configurable with
+# TTS_ENGINE_READY_TIMEOUT and clears the start error if a slow engine comes up.
 COPY build/patches/ /tmp/patches/
 RUN apk add --no-cache git ca-certificates \
     && git clone --depth 1 --branch "${TTS_WEBUI_VERSION}" \
         https://github.com/rsxdalv/TTS-WebUI.git /src \
-    && git -C /src apply /tmp/patches/launcher-token.patch /tmp/patches/stream-keepalive.patch \
+    && git -C /src apply /tmp/patches/launcher-token.patch /tmp/patches/stream-keepalive.patch /tmp/patches/engine-ready-timeout.patch \
     && rm -rf /src/.git
 
 # Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React
@@ -37,12 +39,15 @@ RUN npm install && npm run build:static
 FROM ${BASE_IMAGE}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# Engine venvs live on the network volume; importing torch can take minutes, so
+# wait longer than the launcher's 120s default before marking a start failed.
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=on \
     SHELL=/bin/bash \
     HF_HOME=/workspace \
-    TORCH_HOME=/workspace
+    TORCH_HOME=/workspace \
+    TTS_ENGINE_READY_TIMEOUT=10m
 
 RUN apt-get update && apt-get install -y \
     libavformat-dev \

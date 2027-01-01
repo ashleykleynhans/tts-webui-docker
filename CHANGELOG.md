@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.3] - 2027-01-01
+
+### Fixed
+- Slow engine starts are no longer marked failed after 2 minutes. Engine venvs live on `/workspace`, and importing torch from a network volume can take minutes. The image now sets `TTS_ENGINE_READY_TIMEOUT=10m`, read by the launcher through `build/patches/engine-ready-timeout.patch`; the engine page also clears the start error if the engine becomes ready later.
+- `RELEASE` bumped to `v3.1.3`
+
 ## [v3.1.2] - 2027-01-01
 
 ### Fixed
