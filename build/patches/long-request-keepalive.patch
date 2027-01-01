@@ -1,0 +1,467 @@
+diff --git a/core/react_ui_backend/go_default_models.go b/core/react_ui_backend/go_default_models.go
+index b9aa75e..c7eda37 100644
+--- a/core/react_ui_backend/go_default_models.go
++++ b/core/react_ui_backend/go_default_models.go
+@@ -352,7 +352,7 @@ func (f hubWanted) hashOf() hash.Hash {
+ 
+ // lookUpModels asks the Hub for every chosen model's files, so that the total is known and a file that is gone is
+ // reported before anything is downloaded.
+-func lookUpModels(ctx context.Context, client *http.Client, endpoint string, models []defaultModel, out ndjsonOut) ([]hubWanted, map[string]hubModel, error) {
++func lookUpModels(ctx context.Context, client *http.Client, endpoint string, models []defaultModel, out *ndjsonOut) ([]hubWanted, map[string]hubModel, error) {
+ 	listings := map[string]hubModel{}
+ 	var wanted []hubWanted
+ 	for i, m := range models {
+@@ -514,7 +514,7 @@ func linkKnownBlobs(cache, repo, commit string, listing hubModel) {
+ }
+ 
+ // downloadDefaults fetches the files of the chosen models, one model after the other.
+-func downloadDefaults(ctx context.Context, client *http.Client, endpoint, root string, env []string, models []defaultModel, out ndjsonOut) error {
++func downloadDefaults(ctx context.Context, client *http.Client, endpoint, root string, env []string, models []defaultModel, out *ndjsonOut) error {
+ 	wanted, listings, err := lookUpModels(ctx, client, endpoint, models, out)
+ 	if err != nil {
+ 		return err
+diff --git a/core/react_ui_backend/go_model_download.go b/core/react_ui_backend/go_model_download.go
+index 98afdbb..a914344 100644
+--- a/core/react_ui_backend/go_model_download.go
++++ b/core/react_ui_backend/go_model_download.go
+@@ -118,20 +118,36 @@ type hubProgress struct {
+ type ndjsonOut struct {
+ 	w http.ResponseWriter
+ 	f http.Flusher
++
++	mu       sync.Mutex
++	stopc    chan struct{}
++	donec    chan struct{}
++	stopOnce sync.Once
+ }
+ 
+-func (o ndjsonOut) send(v any) {
++func (o *ndjsonOut) send(v any) {
+ 	b, _ := json.Marshal(v)
++	o.mu.Lock()
+ 	_, _ = o.w.Write(append(b, '\n'))
+ 	if o.f != nil {
+ 		o.f.Flush()
+ 	}
++	o.mu.Unlock()
+ }
+ 
+-func (o ndjsonOut) line(format string, a ...any) {
++func (o *ndjsonOut) line(format string, a ...any) {
+ 	o.send(map[string]string{"line": fmt.Sprintf(format, a...)})
+ }
+ 
++// stop ends the keepalive sent during quiet downloads and waits for it to exit.
++func (o *ndjsonOut) stop() {
++	if o.stopc == nil {
++		return
++	}
++	o.stopOnce.Do(func() { close(o.stopc) })
++	<-o.donec
++}
++
+ func hubEndpoint(environment []string) (string, error) {
+ 	endpoint := hubDefaultEndpoint
+ 	for _, kv := range environment {
+@@ -251,18 +267,38 @@ func newModelDownload(root string, environment func(root string) []string, clien
+ 	})
+ }
+ 
+-func startStream(w http.ResponseWriter) ndjsonOut {
++func startStream(w http.ResponseWriter) *ndjsonOut {
+ 	w.Header().Set("Content-Type", "application/x-ndjson")
+ 	w.Header().Set("Cache-Control", "no-store")
+ 	w.Header().Set("X-Content-Type-Options", "nosniff")
++	// Long downloads and Hub lookups can be quiet; keep proxies from closing
++	// the connection before the next line.
++	w.Header().Set("X-Accel-Buffering", "no")
+ 	w.WriteHeader(http.StatusOK)
+-	out := ndjsonOut{w: w}
++	out := &ndjsonOut{w: w, stopc: make(chan struct{}), donec: make(chan struct{})}
+ 	out.f, _ = w.(http.Flusher)
++	if out.f != nil {
++		out.f.Flush()
++	}
++	go func() {
++		defer close(out.donec)
++		t := time.NewTicker(10 * time.Second)
++		defer t.Stop()
++		for {
++			select {
++			case <-out.stopc:
++				return
++			case <-t.C:
++				out.send(map[string]bool{"keepalive": true})
++			}
++		}
++	}()
+ 	return out
+ }
+ 
+ // finishStream sends the last message: {"done": true, "ok": ...}, with extra when it worked.
+-func finishStream(r *http.Request, out ndjsonOut, err error, extra map[string]any) {
++func finishStream(r *http.Request, out *ndjsonOut, err error, extra map[string]any) {
++	out.stop()
+ 	if r.Context().Err() != nil {
+ 		return // the page went away; nothing to tell it
+ 	}
+@@ -319,7 +355,7 @@ func hubListing(ctx context.Context, client *http.Client, endpoint, repo, token
+ 	return model, nil
+ }
+ 
+-func downloadRepo(ctx context.Context, client *http.Client, endpoint, repo, token, dest string, out ndjsonOut) error {
++func downloadRepo(ctx context.Context, client *http.Client, endpoint, repo, token, dest string, out *ndjsonOut) error {
+ 	out.line("Looking up %s", repo)
+ 	model, err := hubListing(ctx, client, endpoint, repo, token)
+ 	if err != nil {
+diff --git a/core/react_ui_backend/gradio/gradio.go b/core/react_ui_backend/gradio/gradio.go
+index 0ad33d9..9a42bef 100644
+--- a/core/react_ui_backend/gradio/gradio.go
++++ b/core/react_ui_backend/gradio/gradio.go
+@@ -76,6 +76,14 @@ type gradioRoute struct {
+ const bodyLimit = 1 << 20
+ 
+ func (g *gradioRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++	// The bundled pages ask for keepalives: a long engine wait or first
++	// generation stays quiet for minutes and proxies close idle connections.
++	if r.Header.Get(keepaliveHeader) != "" {
++		r.Header.Del("Accept-Encoding")
++		kw := newKeepaliveWriter(w)
++		defer kw.Close()
++		w = kw
++	}
+ 	body, apiErr := parseNextBody(r)
+ 	if apiErr != nil {
+ 		// Node keeps reading an unread body, so the browser can finish
+diff --git a/core/react_ui_backend/gradio/gradio_keepalive.go b/core/react_ui_backend/gradio/gradio_keepalive.go
+new file mode 100644
+index 0000000..4dce1d0
+--- /dev/null
++++ b/core/react_ui_backend/gradio/gradio_keepalive.go
+@@ -0,0 +1,162 @@
++package gradio
++
++// Slow engine calls (a first generation that downloads and loads its models,
++// or a call that waits for a slow engine to start) can stay quiet for minutes.
++// Proxies close an idle connection, and the browser then rejects the fetch
++// with "network error". A caller that sends X-TTS-Keepalive gets the response
++// headers at once and a whitespace heartbeat while the call runs. JSON.parse
++// accepts leading whitespace, so a successful result still parses as before.
++// An error after the headers went out is written as {"__tts_error__": ...},
++// which the pages that send the header understand.
++
++import (
++	"bytes"
++	"encoding/json"
++	"fmt"
++	"net/http"
++	"net/url"
++	"strings"
++	"sync"
++	"time"
++)
++
++const keepaliveHeader = "X-TTS-Keepalive"
++
++var (
++	keepaliveEvery = 10 * time.Second
++	keepaliveSpace = []byte(strings.Repeat(" ", 512))
++)
++
++type keepaliveWriter struct {
++	w  http.ResponseWriter
++	fl http.Flusher
++
++	mu      sync.Mutex
++	status  int
++	final   bool
++	errBody bytes.Buffer
++
++	stop     chan struct{}
++	done     chan struct{}
++	stopOnce sync.Once
++}
++
++func newKeepaliveWriter(w http.ResponseWriter) *keepaliveWriter {
++	kw := &keepaliveWriter{w: w, stop: make(chan struct{}), done: make(chan struct{})}
++	kw.fl, _ = w.(http.Flusher)
++	h := w.Header()
++	h.Set("Content-Type", "application/json; charset=utf-8")
++	h.Set("Cache-Control", "no-store")
++	h.Set("X-Accel-Buffering", "no")
++	h.Del("Content-Length")
++	h.Del("Content-Encoding")
++	h.Del("ETag")
++	w.WriteHeader(http.StatusOK)
++	_, _ = w.Write(keepaliveSpace)
++	if kw.fl != nil {
++		kw.fl.Flush()
++	}
++	go kw.run()
++	return kw
++}
++
++func (k *keepaliveWriter) run() {
++	defer close(k.done)
++	t := time.NewTicker(keepaliveEvery)
++	defer t.Stop()
++	for {
++		select {
++		case <-k.stop:
++			return
++		case <-t.C:
++			k.mu.Lock()
++			if !k.final {
++				_, _ = k.w.Write(keepaliveSpace)
++				if k.fl != nil {
++					k.fl.Flush()
++				}
++			}
++			k.mu.Unlock()
++		}
++	}
++}
++
++func (k *keepaliveWriter) Header() http.Header { return k.w.Header() }
++
++func (k *keepaliveWriter) WriteHeader(code int) {
++	if k.status == 0 {
++		k.status = code
++	}
++}
++
++func (k *keepaliveWriter) Write(p []byte) (int, error) {
++	k.mu.Lock()
++	defer k.mu.Unlock()
++	k.final = true
++	if k.status != 0 && k.status != http.StatusOK {
++		return k.errBody.Write(p)
++	}
++	return k.w.Write(p)
++}
++
++func (k *keepaliveWriter) Flush() {
++	k.mu.Lock()
++	defer k.mu.Unlock()
++	if k.status != 0 && k.status != http.StatusOK {
++		return
++	}
++	if k.fl != nil {
++		k.fl.Flush()
++	}
++}
++
++func (k *keepaliveWriter) Close() {
++	k.stopOnce.Do(func() { close(k.stop) })
++	<-k.done
++	k.mu.Lock()
++	defer k.mu.Unlock()
++	if k.status == 0 || k.status == http.StatusOK {
++		return
++	}
++	body, _ := json.Marshal(map[string]any{"__tts_error__": map[string]any{
++		"status":  k.status,
++		"message": k.errorMessageLocked(),
++	}})
++	_, _ = k.w.Write(body)
++	if k.fl != nil {
++		k.fl.Flush()
++	}
++}
++
++func (k *keepaliveWriter) errorMessageLocked() string {
++	if raw := k.w.Header().Get("X-Engine-Error"); raw != "" {
++		if msg, err := url.PathUnescape(raw); err == nil && msg != "" {
++			return msg
++		}
++		return raw
++	}
++	body := bytes.TrimSpace(k.errBody.Bytes())
++	if len(body) > 0 {
++		var envelope struct {
++			Data struct {
++				Error string `json:"error"`
++			} `json:"data"`
++			Error string `json:"error"`
++		}
++		if json.Unmarshal(body, &envelope) == nil {
++			if envelope.Data.Error != "" {
++				return envelope.Data.Error
++			}
++			if envelope.Error != "" {
++				return envelope.Error
++			}
++		}
++		if text := string(body); text != "" && text != http.StatusText(k.status) && !strings.HasPrefix(text, "<") {
++			return text
++		}
++	}
++	if text := http.StatusText(k.status); text != "" {
++		return fmt.Sprintf("%d %s", k.status, text)
++	}
++	return fmt.Sprintf("%d", k.status)
++}
+diff --git a/core/react_ui_backend/gradio/gradio_keepalive_test.go b/core/react_ui_backend/gradio/gradio_keepalive_test.go
+new file mode 100644
+index 0000000..c4bd31a
+--- /dev/null
++++ b/core/react_ui_backend/gradio/gradio_keepalive_test.go
+@@ -0,0 +1,97 @@
++package gradio
++
++import (
++	"encoding/json"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"testing"
++	"time"
++)
++
++func shortenKeepalive(t *testing.T) {
++	t.Helper()
++	oldEvery, oldSpace := keepaliveEvery, keepaliveSpace
++	keepaliveEvery, keepaliveSpace = 10*time.Millisecond, []byte("  ")
++	t.Cleanup(func() {
++		keepaliveEvery, keepaliveSpace = oldEvery, oldSpace
++	})
++}
++
++func TestKeepaliveWriterKeepsASlowResultParseable(t *testing.T) {
++	shortenKeepalive(t)
++	release := make(chan struct{})
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		kw := newKeepaliveWriter(w)
++		defer kw.Close()
++		<-release
++		kw.WriteHeader(http.StatusOK)
++		_, _ = io.WriteString(kw, `{"ok":true}`)
++	}))
++	defer srv.Close()
++
++	resp, err := http.Get(srv.URL)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer resp.Body.Close()
++	first := make([]byte, len(keepaliveSpace))
++	if _, err := io.ReadFull(resp.Body, first); err != nil {
++		t.Fatalf("initial keepalive: %v", err)
++	}
++	close(release)
++	rest, err := io.ReadAll(resp.Body)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var got map[string]bool
++	if err := json.Unmarshal([]byte(strings.TrimSpace(string(first)+string(rest))), &got); err != nil {
++		t.Fatalf("body is not JSON after keepalive: %v (%q)", err, string(first)+string(rest))
++	}
++	if !got["ok"] {
++		t.Fatalf("got %v", got)
++	}
++}
++
++func TestKeepaliveWriterMarksALateError(t *testing.T) {
++	shortenKeepalive(t)
++	release := make(chan struct{})
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		kw := newKeepaliveWriter(w)
++		defer kw.Close()
++		<-release
++		kw.Header().Set("X-Engine-Error", url.PathEscape("the model failed to load"))
++		kw.WriteHeader(http.StatusInternalServerError)
++		_, _ = io.WriteString(kw, "Internal Server Error")
++	}))
++	defer srv.Close()
++
++	resp, err := http.Get(srv.URL)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer resp.Body.Close()
++	first := make([]byte, len(keepaliveSpace))
++	if _, err := io.ReadFull(resp.Body, first); err != nil {
++		t.Fatalf("initial keepalive: %v", err)
++	}
++	close(release)
++	rest, err := io.ReadAll(resp.Body)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var got struct {
++		Error struct {
++			Status  int    `json:"status"`
++			Message string `json:"message"`
++		} `json:"__tts_error__"`
++	}
++	if err := json.Unmarshal([]byte(strings.TrimSpace(string(first)+string(rest))), &got); err != nil {
++		t.Fatalf("body is not JSON after keepalive: %v", err)
++	}
++	if got.Error.Status != http.StatusInternalServerError || got.Error.Message != "the model failed to load" {
++		t.Fatalf("got %+v", got)
++	}
++}
+diff --git a/frontend/src/chains/api.ts b/frontend/src/chains/api.ts
+index 6292e58..dd34c00 100644
+--- a/frontend/src/chains/api.ts
++++ b/frontend/src/chains/api.ts
+@@ -44,12 +44,18 @@ export const postJson = async <T>(
+   try {
+     const res = await fetch(path, {
+       method: "POST",
+-      headers: { "Content-Type": "application/json" },
++      headers: { "Content-Type": "application/json", "X-TTS-Keepalive": "1" },
+       body: JSON.stringify(body),
+       signal: ctl.signal,
+     });
+     if (!res.ok) throw new Error(await readError(res));
+-    return await res.json();
++    const answer = await res.json();
++    const slowError = answer && typeof answer === "object" ? (answer as { __tts_error__?: { status?: number; message?: string } }).__tts_error__ : undefined;
++    if (slowError) {
++      const status = typeof slowError.status === "number" ? slowError.status : 500;
++      throw new Error(slowError.message || `${status} request failed`);
++    }
++    return answer as T;
+   } catch (e) {
+     if (timedOut) {
+       throw new Error(
+diff --git a/frontend/src/schema-ui/runtime.tsx b/frontend/src/schema-ui/runtime.tsx
+index 9eb81a8..32ef347 100644
+--- a/frontend/src/schema-ui/runtime.tsx
++++ b/frontend/src/schema-ui/runtime.tsx
+@@ -112,7 +112,7 @@ export function makeActions(d: ActionDeps) {
+     const method = ep.method ?? "POST";
+     // The app's own engines take a missing field, not a null one (the built-in pages send undefined as nothing).
+     const sent = Object.fromEntries(Object.entries(body ?? d.getState()).filter(([k, v]) => !(ep.omit ?? []).includes(k) && !(ep.legacy && v === null)));
+-    const res = await d.fetch(ep.url, { method, body: method === "GET" ? undefined : JSON.stringify(sent) });
++    const res = await d.fetch(ep.url, { method, headers: { [KEEPALIVE_HEADER]: "1" }, body: method === "GET" ? undefined : JSON.stringify(sent) });
+     if (!res.ok) {
+       // The host's engine routes say what the engine said in a header (URL-encoded).
+       const said = res.headers?.get("X-Engine-Error");
+@@ -120,6 +120,12 @@ export function makeActions(d: ActionDeps) {
+     }
+     const text = await res.text();
+     const json: unknown = text ? JSON.parse(text) : null;
++    // A slow call already sent its 200 headers; the host marks a later failure here.
++    if (isObj(json) && isObj(json.__tts_error__)) {
++      const e = json.__tts_error__;
++      const msg = typeof e.message === "string" && e.message ? e.message : `${typeof e.status === "number" ? e.status : "request"} failed`;
++      throw new Error(`ext:${fn}: ${msg}`.trim());
++    }
+     if (ep.legacy) return { history: json };
+     applyEnvelope(json);
+     return json;
+@@ -249,6 +255,9 @@ const NO_VALUES: Record<string, unknown> = {};
+ /** Page state that is not saved with the page's settings: a field with one of these names holds a secret. */
+ const NEVER_STORED = ["token"];
+ 
++/** Asks the host to keep a slow engine call alive with whitespace heartbeats. */
++export const KEEPALIVE_HEADER = "X-TTS-Keepalive";
++
+ /** Builds the runtime of one page. */
+ export function useEnginePageRuntime(page: Page, options: PageOptions) {
+   const initial = React.useMemo(() => page.state as Record<string, any>, [page]);

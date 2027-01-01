@@ -11,11 +11,13 @@ ARG TTS_WEBUI_VERSION
 # prints nothing for minutes.
 # engine-ready-timeout.patch makes the engine ready timeout configurable with
 # TTS_ENGINE_READY_TIMEOUT and clears the start error if a slow engine comes up.
+# long-request-keepalive.patch keeps slow engine calls and model downloads alive
+# through proxies, and makes the page recognise late errors.
 COPY build/patches/ /tmp/patches/
 RUN apk add --no-cache git ca-certificates \
     && git clone --depth 1 --branch "${TTS_WEBUI_VERSION}" \
         https://github.com/rsxdalv/TTS-WebUI.git /src \
-    && git -C /src apply /tmp/patches/launcher-token.patch /tmp/patches/stream-keepalive.patch /tmp/patches/engine-ready-timeout.patch \
+    && git -C /src apply /tmp/patches/launcher-token.patch /tmp/patches/stream-keepalive.patch /tmp/patches/engine-ready-timeout.patch /tmp/patches/long-request-keepalive.patch \
     && rm -rf /src/.git
 
 # Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React

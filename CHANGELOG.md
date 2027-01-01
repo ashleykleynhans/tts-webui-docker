@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.4] - 2027-01-01
+
+### Fixed
+- Slow engine calls and model downloads no longer end with a network error. The bundled engine pages keep a slow `/api/gradio/*` call alive with whitespace heartbeats while the engine starts, loads its models or generates, and report a late error instead of dropping the connection. Model downloads send NDJSON keepalive lines during quiet Hub lookups and disk writes. Both are added by `build/patches/long-request-keepalive.patch`.
+- `RELEASE` bumped to `v3.1.4`
+
 ## [v3.1.3] - 2027-01-01
 
 ### Fixed

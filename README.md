@@ -116,7 +116,10 @@ proxies the launcher API (`/api/ext`, `/api/steps`, `/api/app`, `/api/launcher`
 and `/api/health`) from port 3000 to the control port (7999), which stays on
 loopback inside the container, so extension installs work through the pod URL.
 The install streams send a keepalive line while a step is quiet, so long installs
-are not cut off by idle proxy timeouts.
+are not cut off by idle proxy timeouts. Slow engine calls (a first generation
+that downloads its models, or one that waits on an engine start) and model
+downloads send keepalives too, so the browser does not lose the response behind
+the proxy.
 The OpenAI-compatible API (7778, when enabled) also stays on the container.
 
 ### Engine environments
