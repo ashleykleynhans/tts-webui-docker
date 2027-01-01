@@ -115,6 +115,8 @@ serves the React UI and the engine pages from that single port. nginx also
 proxies the launcher API (`/api/ext`, `/api/steps`, `/api/app`, `/api/launcher`
 and `/api/health`) from port 3000 to the control port (7999), which stays on
 loopback inside the container, so extension installs work through the pod URL.
+The install streams send a keepalive line while a step is quiet, so long installs
+are not cut off by idle proxy timeouts.
 The OpenAI-compatible API (7778, when enabled) also stays on the container.
 
 ### Engine environments

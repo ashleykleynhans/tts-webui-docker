@@ -1,0 +1,57 @@
+diff --git a/core/internal/serverpy/extcatalog/install.go b/core/internal/serverpy/extcatalog/install.go
+index 772b40c..fc6f4e5 100644
+--- a/core/internal/serverpy/extcatalog/install.go
++++ b/core/internal/serverpy/extcatalog/install.go
+@@ -11,6 +11,7 @@ import (
+ 	"regexp"
+ 	"strings"
+ 	"sync"
++	"time"
+ 
+ 	"github.com/rsxdalv/TTS-WebUI/core/internal/platform"
+ 	"github.com/rsxdalv/TTS-WebUI/core/internal/platform/audiocpp"
+@@ -245,8 +246,13 @@ func (s *Store) latestVersion(ctx context.Context, pkg string) string {
+ func (s *Store) stream(w http.ResponseWriter, r *http.Request, run func(context.Context, func(string)) bool) {
+ 	w.Header().Set("Content-Type", "application/x-ndjson")
+ 	w.Header().Set("Cache-Control", "no-store")
++	// Tells nginx not to buffer the stream, even when it proxies the route.
++	w.Header().Set("X-Accel-Buffering", "no")
+ 	w.WriteHeader(http.StatusOK)
+ 	fl, _ := w.(http.Flusher)
++	if fl != nil {
++		fl.Flush()
++	}
+ 	// Lines and step events come from different goroutines (a progress watcher
+ 	// runs beside uv), and a response writer is not safe for that.
+ 	var mu sync.Mutex
+@@ -266,8 +272,29 @@ func (s *Store) stream(w http.ResponseWriter, r *http.Request, run func(context.
+ 		}
+ 	}
+ 	emit := func(line string) { send(map[string]string{"line": line}) }
++	// A long step (resolving requirements, downloading a model) can print
++	// nothing for minutes. Empty NDJSON records keep proxies from closing the
++	// idle connection; the page ignores fields it does not know.
++	stop := make(chan struct{})
++	heartbeatDone := make(chan struct{})
++	go func() {
++		defer close(heartbeatDone)
++		t := time.NewTicker(10 * time.Second)
++		defer t.Stop()
++		for {
++			select {
++			case <-stop:
++				return
++			case <-t.C:
++				write([]byte(`{"keepalive":true}`))
++			}
++		}
++	}()
+ 	ctx := platform.WithReporter(r.Context(), streamReporter{sendJSON})
+-	send(map[string]any{"done": true, "ok": run(ctx, emit)})
++	ok := run(ctx, emit)
++	close(stop)
++	<-heartbeatDone
++	send(map[string]any{"done": true, "ok": ok})
+ }
+ 
+ // streamReporter writes the plan and the step changes into the NDJSON answer.

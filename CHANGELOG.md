@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v3.1.2] - 2027-01-01
+
+### Fixed
+- Extension installs no longer end with `Error: network error` after a few minutes. The launcher's NDJSON install stream could stay silent while uv resolved requirements or downloaded models, and proxies closed the idle connection. `build/patches/stream-keepalive.patch` adds a JSON keepalive line every 10 seconds (and `X-Accel-Buffering: no`) to the extcatalog stream, and flushes the response headers immediately.
+- `RELEASE` bumped to `v3.1.2`
+
 ## [v3.1.1] - 2027-01-01
 
 ### Fixed

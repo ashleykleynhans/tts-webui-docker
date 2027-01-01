@@ -7,11 +7,13 @@ FROM alpine:3.21 AS source
 ARG TTS_WEBUI_VERSION
 # launcher-token.patch lets the Docker image pin the launcher API token so nginx
 # can proxy the launcher API (/api/ext, /api/steps, ...) from the public port.
+# stream-keepalive.patch keeps install streams alive through proxies when a step
+# prints nothing for minutes.
 COPY build/patches/ /tmp/patches/
 RUN apk add --no-cache git ca-certificates \
     && git clone --depth 1 --branch "${TTS_WEBUI_VERSION}" \
         https://github.com/rsxdalv/TTS-WebUI.git /src \
-    && git -C /src apply /tmp/patches/launcher-token.patch \
+    && git -C /src apply /tmp/patches/launcher-token.patch /tmp/patches/stream-keepalive.patch \
     && rm -rf /src/.git
 
 # Build the Go launcher. Since core-v3.0.0 the app is a Go binary (router, React
